@@ -2,7 +2,7 @@
 
 **Local AI-assisted financial analysis and receipt processing for Firefly III.**
 
-[![Release](https://img.shields.io/badge/release-0.1.0--beta.1-orange)](CHANGELOG.md) [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Release](https://img.shields.io/badge/release-0.1.0--beta.1-orange)](CHANGELOG.md) [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 
 Firefly Financial AI combines a read-only financial analytics server, a receipt importer and an optional Android scanner. It is an independent community project, not an official Firefly III, Ollama or Open WebUI product.
 
@@ -145,4 +145,8 @@ The receipt importer is EUR-only. Budget recommendations currently use EUR and t
 
 ## Contributing and license
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for development and safe synthetic test fixtures. Original project code is provided under the [MIT license](LICENSE); upstream projects, models and dependencies retain their own licenses. Do not post real receipts, PATs, balances or unredacted logs in issues. See [SECURITY.md](SECURITY.md) for reporting security issues.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development and safe synthetic test fixtures. Original project code is provided under the [GNU Affero General Public License v3.0 only (AGPL-3.0-only)](LICENSE); upstream projects, models and dependencies retain their own licenses. Do not post real receipts, PATs, balances or unredacted logs in issues. See [SECURITY.md](SECURITY.md) for reporting security issues.
+
+Copyright (c) 2026 Firefly Financial AI contributors.
+
+Commercial use is permitted under the AGPL. Distributed covered derivatives must comply with its copyleft terms; modified versions used over a network must offer their corresponding source to interacting users under Section 13. Third-party dependencies and models retain their own licenses.

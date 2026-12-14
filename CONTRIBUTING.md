@@ -16,3 +16,7 @@ In fish, activate the environment using `source .venv/bin/activate.fish`. Tesser
 Changes to money calculations must use Decimal or integer cents, add explicit regression tests for rounding, missing values and duplicate rows, and preserve manual approval and read-only boundaries. New tools should be bounded, deterministic where practical and return explicit unavailable/empty statuses. Do not bypass validation to make an LLM output reconcile.
 
 PRs should explain the change, limitations and tests, particularly whether a live Firefly/MCP or Android device test was performed. Keep external model/provider code out of the repository. Follow the MIT license for original contributions.
+
+## Licensing
+
+Contributions to the original project code are submitted under [AGPL-3.0-only](LICENSE). Only submit material you have the right to contribute under these terms. Preserve applicable third-party license and copyright notices.

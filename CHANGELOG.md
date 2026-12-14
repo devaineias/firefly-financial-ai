@@ -2,6 +2,8 @@
 
 ## 0.1.0-beta.1 — initial combined release candidate
 
+- Licenses original project code under AGPL-3.0-only.
+
 - Consolidates Financial Analytics v0.4 (20 read-only tools), Receipt Sorter v0.5.1 and Android Receipt Scanner v0.3.
 - Adds a private purchase-history gateway; removes the analytics service's direct receipt-state mount in the public Compose configuration.
 - Parameterizes timezone and existing Firefly network/upstream. Adds initialization script with separate private token files, configurable model and image references, optional GPU override and local-only published ports.
