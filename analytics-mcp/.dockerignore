@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+.env
+*.env
+local/
+.git/
+*.db*
+*.sqlite*
+*.receiptpack
+*.pdf
+*.jpg
+*.jpeg
+*.png
+*.webp
+*.log
+*.pem
+*.key

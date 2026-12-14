@@ -1,0 +1,4 @@
+# Optional NVIDIA GPU support (Docker Compose with gpus support + NVIDIA Container Toolkit).
+services:
+  ollama:
+    gpus: all

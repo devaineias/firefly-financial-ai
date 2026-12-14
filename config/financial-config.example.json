@@ -1,0 +1,31 @@
+{
+  "target_savings_rate_pct": 20,
+  "categories": {
+    "essential": [
+      "Groceries",
+      "Rent",
+      "Utilities",
+      "Public Transport",
+      "Household Supplies",
+      "Healthcare"
+    ],
+    "discretionary": [
+      "Entertainment",
+      "Dining Out",
+      "Coffee & Snacks",
+      "Hobbies"
+    ],
+    "one_time": [
+      "Electronics",
+      "Furniture",
+      "Appliances"
+    ]
+  },
+  "refunds": [],
+  "use_firefly_refund_links": false,
+  "refund_link_types": [
+    "Refund"
+  ],
+  "confirmed_complete_months": {},
+  "known_incomplete_months": {}
+}

@@ -1,0 +1,42 @@
+name: CI
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-eng tesseract-ocr-ell
+      - run: python -m pip install -r analytics-mcp/requirements.txt -r receipt-sorter/requirements.txt
+      - run: python -m compileall -q analytics-mcp receipt-sorter
+      - run: python -m unittest discover -v
+        working-directory: analytics-mcp
+      - run: python -m unittest discover -v
+        working-directory: receipt-sorter
+      - run: python -c 'import server; print("MCP module loaded")'
+        working-directory: analytics-mcp
+      - run: python scripts/audit-release.py
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash scripts/init-local.sh
+      - run: docker compose config --quiet
+      - run: docker compose build finance-analytics receipt-sorter
+  kotlin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: kotlinc -version
+      - run: bash mobile/test-quality.sh

@@ -1,0 +1,119 @@
+# Attach to an existing Firefly III installation, not its database.
+# Run scripts/init-local.sh before starting. Keep local/ outside version control.
+name: firefly-financial-ai
+services:
+  ollama:
+    image: ${OLLAMA_IMAGE:-ollama/ollama:latest}
+    restart: unless-stopped
+    environment:
+      OLLAMA_HOST: 0.0.0.0:11434
+    volumes:
+      - ollama-models:/root/.ollama
+    networks: [model, receipt_private]
+  open-webui:
+    image: ${WEBUI_IMAGE:-ghcr.io/open-webui/open-webui:main}
+    restart: unless-stopped
+    env_file: ./local/webui.env
+    environment:
+      OLLAMA_BASE_URL: http://ollama:11434
+      WEBUI_AUTH: 'true'
+    ports:
+      - '127.0.0.1:3000:8080'
+    volumes:
+      - webui-data:/app/backend/data
+    networks: [model, analytics_private]
+    depends_on: [ollama]
+  firefly-proxy:
+    image: ${NGINX_IMAGE:-nginx:alpine}
+    restart: unless-stopped
+    environment:
+      FIREFLY_UPSTREAM: ${FIREFLY_UPSTREAM:?Set FIREFLY_UPSTREAM in .env}
+    volumes:
+      - ./deploy/analytics-nginx.conf.template:/etc/nginx/templates/default.conf.template:ro
+    networks: [analytics_private, firefly]
+  finance-analytics:
+    image: firefly-financial-ai/analytics:0.4-beta
+    build: ./analytics-mcp
+    restart: unless-stopped
+    env_file: ./local/analytics.env
+    environment:
+      TZ: ${TZ:-UTC}
+      FIREFLY_URL: http://firefly-proxy:8080/api/v1
+      ANALYTICS_CONFIG: /config/financial-config.json
+      PURCHASE_HISTORY_URL: http://purchase-history:8090
+    volumes:
+      - ./local/config:/config:ro
+    networks: [analytics_private, purchase_private]
+    read_only: true
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=32m"]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 64
+    depends_on: [firefly-proxy, purchase-history]
+  purchase-history:
+    image: firefly-financial-ai/analytics:0.4-beta
+    build: ./analytics-mcp
+    command: [python, purchase_gateway.py]
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-UTC}
+      PURCHASE_DB: /receipt-state/receipts.sqlite3
+    user: '${RECEIPT_UID:?Set RECEIPT_UID}:${RECEIPT_GID:?Set RECEIPT_GID}'
+    volumes:
+      - ./local/state:/receipt-state:ro
+    networks: [purchase_private]
+    read_only: true
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=32m"]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 32
+  receipt-sorter:
+    build: ./receipt-sorter
+    restart: unless-stopped
+    env_file: ./local/receipt.env
+    environment:
+      TZ: ${TZ:-UTC}
+      FIREFLY_URL: http://receipt-proxy:8080/api/v1
+      OLLAMA_URL: http://ollama:11434
+      OLLAMA_MODEL: ${RECEIPT_MODEL:-qwen3.5:9b}
+      RECEIPT_CONFIG: /config/financial-config.json
+      RECEIPT_STATE: /data
+      RECEIPT_INBOX: /inbox
+      RECEIPT_RETRY_INCOMPLETE: ${RECEIPT_RETRY_INCOMPLETE:-1}
+    user: '${RECEIPT_UID:?Set RECEIPT_UID}:${RECEIPT_GID:?Set RECEIPT_GID}'
+    ports:
+      - '127.0.0.1:3080:8080'
+    volumes:
+      - ./local/inbox:/inbox:ro
+      - ./local/state:/data
+      - ./local/config:/config:ro
+    networks: [receipt_private, receipt_ingress]
+    read_only: true
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=256m"]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 128
+    depends_on: [receipt-proxy, ollama]
+  receipt-proxy:
+    image: ${NGINX_IMAGE:-nginx:alpine}
+    restart: unless-stopped
+    environment:
+      FIREFLY_UPSTREAM: ${FIREFLY_UPSTREAM:?Set FIREFLY_UPSTREAM in .env}
+    volumes:
+      - ./deploy/receipt-nginx.conf.template:/etc/nginx/templates/default.conf.template:ro
+    networks: [receipt_private, firefly]
+volumes:
+  ollama-models:
+  webui-data:
+networks:
+  model: {}
+  receipt_ingress: {}
+  receipt_private:
+    internal: true
+  analytics_private:
+    internal: true
+  purchase_private:
+    internal: true
+  firefly:
+    external: true
+    name: ${FIREFLY_NETWORK:?Set FIREFLY_NETWORK in .env}
