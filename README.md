@@ -2,7 +2,7 @@
 
 **Local AI-assisted financial analysis and receipt processing for Firefly III.**
 
-[![Release](https://img.shields.io/badge/release-0.1.0--beta.1-orange)](CHANGELOG.md) [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
+[![Release](https://img.shields.io/badge/release-0.1.0--beta.2-orange)](CHANGELOG.md) [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 
 Firefly Financial AI combines a read-only financial analytics server, a receipt importer and an optional Android scanner. It is an independent community project, not an official Firefly III, Ollama or Open WebUI product.
 
@@ -118,7 +118,7 @@ The [Android scanner source](mobile/) is included. It can export offline to a us
 
 [![Download APK](https://img.shields.io/badge/Download-Android%20APK-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/devAineias/firefly-financial-ai/releases)
 
-No Google Play account or cloud service is required.
+No Google Play account or cloud service is required. Scanner v0.3.1 uses a new Android application ID; existing beta.1 users must install it as a separate app and reselect their export folder. See the [mobile migration notes](mobile/README.md#build).
 
 ## Check the installation
 
@@ -142,8 +142,8 @@ docker compose exec -T finance-analytics python report.py > local/reports/monthl
 
 - Financial Analytics: **v0.4** (20 tools)
 - Receipt Sorter: **v0.5.1** (focused transcription fallback)
-- Mobile Scanner: **v0.3** (continuous photo collection)
-- Combined release: **v0.1.0-beta.1**, candidate for public testing
+- Mobile Scanner: **v0.3.1** (continuous photo collection)
+- Combined release: **v0.1.0-beta.2**, candidate for public testing
 
 The receipt importer is EUR-only. Budget recommendations currently use EUR and the categories Needs, Wants and Irregular Purchases. Product history is an approved receipt snapshot, not a live mirror of edited or refunded transactions. Receipt coverage verification, deterministic cross-photo row reconstruction and real-time on-device OCR are not complete. The model may make mistakes even with verified tool results; manually verify important decisions. Read [limitations](docs/SECURITY.md) and the [changelog](CHANGELOG.md).
 

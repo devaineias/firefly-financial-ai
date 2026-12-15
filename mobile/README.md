@@ -1,4 +1,4 @@
-# Android receipt scanner (v0.3)
+# Android receipt scanner (v0.3.1)
 
 A Flutter interface with native Kotlin image analysis and Android storage picker. Build the Android project with your local Flutter SDK instead of committing generated Gradle files or a signing key. The scanner can be used without the desktop stack online.
 
@@ -24,7 +24,11 @@ flutter build apk --release
 adb install -r build/app/outputs/flutter-apk/app-release.apk
 ```
 
-A release-signed APK is available on the [GitHub Releases](https://github.com/devAineias/firefly-financial-ai/releases) page, alongside a SHA-256 checksum for integrity verification. The project uses the neutral application namespace `org.fireflyfinancialai.receipt_scanner`; a previous private development installation with a different namespace remains a separate app. This setup script will not overwrite an existing Flutter project.
+A release-signed APK is available on the [GitHub Releases](https://github.com/devAineias/firefly-financial-ai/releases) page, alongside a SHA-256 checksum for integrity verification. The Android application ID and Kotlin namespace are `org.devaineias.receipt_scanner` starting with scanner v0.3.1 (combined release v0.1.0-beta.2). Android treats earlier installations as separate apps; this is not an in-place APK update. Verify or export any unsynced receipts before uninstalling an old app, and reselect your export folder in the new app. The receiptpack format and desktop compatibility are unchanged.
+
+The setup script requires a fresh directory. Maintainers with an existing generated public Flutter project from beta.1 can use `python3 mobile/migrate-namespace.py /path/to/receipt_scanner_public --check` to preview the namespace migration, then rerun without `--check`. The migration retains the existing Gradle signing configuration and does not read or modify signing credentials. Back up or version your generated source privately first.
+
+For a signed release, use your own private signing configuration. Never commit `key.properties`, signing keys or generated APKs to Git.
 
 ## Use
 

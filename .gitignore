@@ -24,6 +24,9 @@ financial-config.json
 *.key
 *.jks
 *.keystore
+*.p12
+*.pfx
+key.properties
 *.original
 *backup*/
 __pycache__/
@@ -40,3 +43,7 @@ build/
 .idea/
 .vscode/
 .DS_Store
+# Android release signing credentials
+key.properties
+*.p12
+*.pfx

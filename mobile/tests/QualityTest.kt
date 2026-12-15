@@ -1,4 +1,4 @@
-package org.fireflyfinancialai.receipt_scanner
+package org.devaineias.receipt_scanner
 
 private const val W = 480
 private const val H = 640

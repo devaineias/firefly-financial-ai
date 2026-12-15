@@ -1,4 +1,4 @@
-package org.fireflyfinancialai.receipt_scanner
+package org.devaineias.receipt_scanner
 import java.io.File
 import java.nio.file.Files
 import java.util.zip.ZipFile

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.0-beta.2 — Android namespace and release packaging
+
+- Bumps Android Receipt Scanner to v0.3.1 (Android version code 2).
+- Changes the Android application ID and Kotlin namespace to `org.devaineias.receipt_scanner`. Earlier APKs remain separate installations; reselect the export folder after installation and preserve unsynced receipts.
+- Retains the receiptpack format and backend compatibility; analytics and receipt sorter versions are unchanged.
+- Updates the mobile setup, JVM test runner, migration helper and release documentation.
+- Ignores Android signing properties and PKCS#12/PFX key files and rejects them in the source audit if tracked.
+
 ## 0.1.0-beta.1 — initial combined release candidate
 
 - Licenses original project code under AGPL-3.0-only.
