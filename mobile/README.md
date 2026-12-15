@@ -2,6 +2,8 @@
 
 A Flutter interface with native Kotlin image analysis and Android storage picker. Build the Android project with your local Flutter SDK instead of committing generated Gradle files or a signing key. The scanner can be used without the desktop stack online.
 
+[![Download APK](https://img.shields.io/badge/Download-Android%20APK-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/devAineias/firefly-financial-ai/releases)
+
 ## Build
 
 Install Flutter, Android SDK, and a compatible JDK, and verify `flutter doctor -v`. Use a fresh project so the installed SDK generates its own Gradle/AGP configuration. Recent Android build tools may need JDK 21; keep the application JVM target set to the generated compatible value. This release's setup script adapts to the generated Material import.
