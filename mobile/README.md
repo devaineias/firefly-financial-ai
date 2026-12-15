@@ -24,7 +24,7 @@ flutter build apk --release
 adb install -r build/app/outputs/flutter-apk/app-release.apk
 ```
 
-No production-signed APK is supplied. The project uses the neutral application namespace `org.fireflyfinancialai.receipt_scanner`; a previous private development installation with a different namespace remains a separate app. This setup script will not overwrite an existing Flutter project.
+A release-signed APK is available on the [GitHub Releases](https://github.com/devAineias/firefly-financial-ai/releases) page, alongside a SHA-256 checksum for integrity verification. The project uses the neutral application namespace `org.fireflyfinancialai.receipt_scanner`; a previous private development installation with a different namespace remains a separate app. This setup script will not overwrite an existing Flutter project.
 
 ## Use
 
