@@ -2,8 +2,12 @@
 set -euo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 DEST="${1:?Usage: bash mobile/setup.sh /path/to/receipt_scanner}"
-command -v flutter >/dev/null
-command -v python3 >/dev/null
+for dependency in flutter python3; do
+    if ! command -v "$dependency" >/dev/null 2>&1; then
+        echo "Error: $dependency is not installed or missing from PATH." >&2
+        exit 1
+    fi
+done
 if [[ -e "$DEST" ]]; then echo 'Destination already exists; choose a fresh directory.' >&2; exit 1; fi
 mkdir -p "$(dirname -- "$DEST")"
 flutter create --no-pub --platforms=android --org org.fireflyfinancialai --project-name receipt_scanner "$DEST"
