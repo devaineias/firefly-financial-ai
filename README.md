@@ -116,6 +116,10 @@ The sorter is deliberately not exposed to the LAN. For remote personal use, pref
 
 The [Android scanner source](mobile/) is included. It can export offline to a user-selected folder; configure Syncthing (or another trusted local sync workflow) separately to deliver the folder to `local/inbox/`. No backend changes are needed. See [mobile installation](mobile/README.md). Never discard a receipt before checking that all its text and payment details are readable.
 
+[![Download APK](https://img.shields.io/badge/Download-Android%20APK-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/devAineias/firefly-financial-ai/releases)
+
+No Google Play account or cloud service is required.
+
 ## Check the installation
 
 ```sh
