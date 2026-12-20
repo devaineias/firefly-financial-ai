@@ -15,7 +15,8 @@ jobs:
           python-version: '3.12'
       - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-eng tesseract-ocr-ell
       - run: python -m pip install -r analytics-mcp/requirements.txt -r receipt-sorter/requirements.txt
-      - run: python -m compileall -q analytics-mcp receipt-sorter
+      - run: python -m compileall -q analytics-mcp receipt-sorter scripts
+      - run: python -m unittest discover -s scripts -p 'test_*.py' -v
       - run: python -m unittest discover -v
         working-directory: analytics-mcp
       - run: python -m unittest discover -v
@@ -29,6 +30,12 @@ jobs:
       - uses: actions/checkout@v4
       - run: bash scripts/init-local.sh
       - run: docker compose config --quiet
+      - run: docker compose -f compose.yaml -f compose.gpu.yaml config --quiet
+      - run: AMD_RENDER_GID=1000 AMD_VIDEO_GID=1000 docker compose -f compose.yaml -f compose.amd.yaml config --quiet
+      - run: docker compose -f compose.yaml -f compose.windows.yaml config --quiet
+      - run: |
+          python -c 'from pathlib import Path; import runpy; runpy.run_path("scripts/install.py")["create_ledger"](Path("local/firefly"), "UTC")'
+          (cd local/firefly && docker compose config --quiet)
       - run: docker compose build finance-analytics receipt-sorter
   kotlin:
     runs-on: ubuntu-latest

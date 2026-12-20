@@ -9,11 +9,13 @@ This is local beta software intended for a trusted single-user workstation. It i
 | Finance analytics | Internal MCP only; no direct receipt state mount or receipt-write token; GET-only Firefly API proxy. | 
 | Purchase history gateway | Separate internal network and process; same non-root UID as receipt writer; read-only state mount, no PAT, only fixed bounded GET `/history` and `/prices` plus liveness `/health`. No arbitrary SQL or path traversal. | 
 | Receipt proxy | Restricted Firefly list/read and transaction/attachment creation endpoints; no general PUT/PATCH/DELETE. | 
-| Ollama | No published host port by default. Local model runtime used by both applications. |
+| Ollama | No published host port by default. Local model runtime used by both applications. The Windows profile uses the host API; keep it private and configure native Ollama to disable cloud features. |
 
 The gateway does have access to the receipt state directory at the filesystem level (including archive and other tables). The API exposes only selected approved purchase fields, not that directory. The gateway is an additional boundary against accidental or prompt-driven access, not protection against arbitrary code execution in a compromised gateway. The read-only SQLite mount can return unavailable during an unclean write/recovery, or if user namespace remapping changes permissions. Never make the database world-readable to fix access.
 
 Firefly personal access tokens are not assumed to be individually scoped by Firefly itself. Separate tokens and the restricted proxies reduce exposure, but a stolen token could be used elsewhere with the underlying permissions. The API proxies are not a general application firewall. Docker administrators, other trusted local users with appropriate privileges, or compromised containers on joined networks can bypass some application boundaries. No full host egress firewall is installed: the model network and receipt ingress bridge are ordinary Docker bridges, and the external Firefly network is supplied by the installer. This is **local inference**, not a guaranteed air-gapped deployment. Disable unnecessary Open WebUI remote providers, tools, telemetry and web features according to your installed version; audit traffic if strict offline behavior is required.
+
+The guided installer stores optional new ledger credentials under `local/firefly/` with restricted permissions. It never rotates existing ledger keys or passwords. Open WebUI provisioning uses the local authenticated administrator API, not direct database edits; the password is entered privately and not saved. A managed preset is not a substitute for account access control. Existing installations may retain pre-existing remote-provider settings; review and disable any unnecessary providers. MCP tool annotations describe behavior; the proxy and read-only mounts enforce the actual boundary.
 
 ## Data handling
 

@@ -1,0 +1,13 @@
+# Native Windows Ollama accessed from Docker Desktop. Do not combine with GPU overrides.
+# Compose >=2.24.4 required for !override. Keep the host API local; test accessibility.
+services:
+  ollama:
+    profiles: [container-ollama]
+  open-webui:
+    depends_on: !override []
+    environment:
+      OLLAMA_BASE_URL: http://host.docker.internal:11434
+  receipt-sorter:
+    depends_on: !override [receipt-proxy]
+    environment:
+      OLLAMA_URL: http://host.docker.internal:11434

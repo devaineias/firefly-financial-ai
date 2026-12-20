@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.0-beta.3 — guided installation and MCP trust metadata
+
+- Adds resumable guided Linux/WSL setup, optional independent Firefly III ledger, securely generated APP_KEY/DB/cron credentials, and token/API readiness checks. Existing Firefly installations and runtime data are preserved.
+- Adds native Linux ROCm and Windows-host Ollama Compose profiles alongside CPU/NVIDIA; conservative hardware defaults and selectable model/context settings. Container Ollama defaults to local-only operation, one loaded model and one parallel request. Native Windows setup requires the documented environment settings.
+- Adds authenticated local Open WebUI provisioning: bundled system prompt, MCP registration and verification, native tools, context/output limits, private preset and default selection if unset. Existing custom presets/connections are preserved; updating the managed preset requires explicit opt-in. First local accounts and Firefly tokens remain manual.
+- Financial Analytics v0.4.1: all 20 read-only MCP tools explicitly declare safety hints. Adds registry/handler and Streamable HTTP protocol tests, plus installer/provisioning regression tests. No receipt format or scanner changes.
+- Adds deployment/upgrade instructions and CI configuration checks. Windows/AMD/real Firefly/Open WebUI full integration remains unverified in the packaging environment.
+
 ## 0.1.0-beta.2 — Android namespace and release packaging
 
 - Bumps Android Receipt Scanner to v0.3.1 (Android version code 2).

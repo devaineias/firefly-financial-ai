@@ -1,0 +1,11 @@
+# Native Linux ROCm; not for Docker Desktop/WSL. Numeric supplementary group IDs
+# must match the host device-owning groups (see installer docs).
+services:
+  ollama:
+    image: ${OLLAMA_ROCM_IMAGE:-ollama/ollama:rocm}
+    devices:
+      - /dev/kfd:/dev/kfd
+      - /dev/dri:/dev/dri
+    group_add:
+      - '${AMD_RENDER_GID:?Set AMD_RENDER_GID}'
+      - '${AMD_VIDEO_GID:?Set AMD_VIDEO_GID}'

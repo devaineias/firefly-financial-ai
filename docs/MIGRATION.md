@@ -1,4 +1,10 @@
-# Migrating an existing development installation
+# Migration
+
+## From public beta.2 to beta.3
+
+See [beta.2 upgrade instructions](INSTALLATION.md#existing-beta2-installations). Keep the same deployment directory, Compose project name, local config and named volumes. Do not initialize a new Firefly ledger to upgrade. The Android package and receipt schema are unchanged.
+
+## Migrating an existing development installation
 
 This combined release is a new clean deployment, not an in-place patch chain. Do **not** copy it over your existing working Docker or Flutter project. It uses a different Compose project name, network setup and `local/` layout. Existing Firefly remains authoritative.
 

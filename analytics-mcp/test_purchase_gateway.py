@@ -25,10 +25,10 @@ class GatewayTests(unittest.TestCase):
             x=p.history('2025-01-01','2025-01-03');self.assertEqual(x['count'],1);self.assertEqual(x['summary'][0]['known_discount_total'],'0.25')
             self.assertEqual(p.history('2025-01-01','2025-01-03',merchant='Other')['count'],0)
     def test_no_arbitrary_query_or_write(self):
-        self.assertEqual(httpx.get(self.url+'/private_data').status_code,404)
-        self.assertEqual(httpx.get(self.url+'/history?start=2025-01-01&end=2025-01-03&sql=SELECT').status_code,400)
-        self.assertEqual(httpx.post(self.url+'/history').status_code,405)
-        self.assertEqual(httpx.get(self.url+'/history?start=2025-01-01&start=2025-01-02&end=2025-01-03').status_code,400)
+        self.assertEqual(httpx.get(self.url+'/private_data',trust_env=False).status_code,404)
+        self.assertEqual(httpx.get(self.url+'/history?start=2025-01-01&end=2025-01-03&sql=SELECT',trust_env=False).status_code,400)
+        self.assertEqual(httpx.post(self.url+'/history',trust_env=False).status_code,405)
+        self.assertEqual(httpx.get(self.url+'/history?start=2025-01-01&start=2025-01-02&end=2025-01-03',trust_env=False).status_code,400)
     def test_failure_is_not_empty(self):
         with patch.dict(os.environ,{'PURCHASE_HISTORY_URL':'http://127.0.0.1:1'}):
             self.assertEqual(p.history('2025-01-01','2025-01-03')['status'],'unavailable')

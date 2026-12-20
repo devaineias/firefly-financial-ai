@@ -2,13 +2,13 @@
 
 **Local AI-assisted financial analysis and receipt processing for Firefly III.**
 
-[![Release](https://img.shields.io/badge/release-0.1.0--beta.2-orange)](CHANGELOG.md) [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
+[![Release](https://img.shields.io/badge/release-0.1.0--beta.3-orange)](CHANGELOG.md) [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 
 Firefly Financial AI combines a read-only financial analytics server, a receipt importer and an optional Android scanner. It is an independent community project, not an official Firefly III, Ollama or Open WebUI product.
 
 Use a local language model to ask questions about your finances, but leave accounting calculations, receipt reconciliation and validation to Python. No cloud model is required. The initial beta focuses on EUR receipts, including Greek supermarket receipts; analytics reports multiple currencies separately.
 
-> **Beta software.** Review every transaction and compare analytics with your ledger. The OCR and vision model can miss items, misread prices or misclassify purchases. Do not expose the services publicly. The fresh-install stack and full Android build still require integration testing.
+> **Beta software.** Review every transaction and compare analytics with your ledger. The OCR and vision model can miss items, misread prices or misclassify purchases. Do not expose the services publicly. The guided installer, Windows/AMD profiles and full Android build still require end-to-end integration testing.
 
 ## What it does
 
@@ -39,14 +39,34 @@ flowchart TD
 
 The analytics container does **not** mount receipt state and does not receive the importer's Firefly token. The gateway has no Firefly token; it exposes only purchase history and price comparisons on a private Docker network. See [security and data handling](docs/SECURITY.md) for boundaries and limitations.
 
-## Quick start (Linux, Docker Compose)
+## Quick start (Linux or Windows 11 with WSL2)
+
+Install Docker Engine + Compose v2 and Python 3 on Linux. On Windows, install WSL2 Ubuntu and Docker Desktop with Ubuntu integration, and keep the repository in the WSL Linux filesystem. See [installation and hardware profiles](docs/INSTALLATION.md).
+
+For a **fresh separate Firefly ledger** (local port 8080):
+
+```sh
+python3 scripts/install.py --new-firefly --backend auto
+```
+
+To attach to an **existing Firefly III installation** without modifying its ledger:
+
+```sh
+python3 scripts/install.py --existing-firefly --backend auto
+```
+
+The guided installer creates private config, asks for separate Firefly tokens after account creation, checks both API paths, starts the services, obtains the chosen models, then provisions Open WebUI's financial preset and verifies its MCP connection using your local administrator login. It never saves your Open WebUI password. The administrator account and the two Firefly tokens must still be created by you. Re-run the same command after a failed step; generated ledger keys and existing managed presets are preserved. Use `--help` for model/context overrides or skip options.
+
+New presets use the bundled system prompt, the financial MCP connection, native tool calling and at least 16K context. The preset is private and becomes the default only if none is configured. Existing presets and connections are not blindly overwritten. See [provisioning and migration](docs/INSTALLATION.md#existing-beta2-installations) to refresh the managed preset explicitly.
+
+## Manual setup / troubleshooting (Linux, Docker Compose)
 
 ### Prerequisites
 
-- An existing, backed-up Firefly III installation reachable through a Docker network. This project does not install or modify Firefly itself.
+- An existing, backed-up Firefly III installation reachable through a Docker network, or use the optional guided fresh-ledger installer above.
 - Docker Engine and Docker Compose v2; Python 3 for the initialization script.
 - Two Firefly personal access tokens, issued for your own installation: one for analytics and one for the importer. Firefly tokens are not assumed to be scope-restricted; the separate proxies enforce their route/method restrictions.
-- Sufficient RAM and storage for the models. NVIDIA GPU acceleration is optional (NVIDIA Container Toolkit and a compatible Compose version are required).
+- Sufficient RAM and storage for the models. NVIDIA GPU acceleration is optional (NVIDIA Container Toolkit required); AMD ROCm on native Linux and native Windows Ollama use separate profiles. See [hardware setup](docs/INSTALLATION.md).
 
 ### 1. Configure
 
@@ -91,13 +111,20 @@ These are example models, not minimum hardware requirements. Smaller compatible 
 
 ### 3. Connect the financial assistant
 
-Open <http://localhost:3000>. Create the first local administrator account and restrict signup. In Open WebUI's administrator settings, add a Streamable HTTP MCP external-tool connection (menu names can vary by version):
+Open <http://localhost:3000>. Create the first local administrator account, then run:
+
+```sh
+python3 scripts/configure-webui.py --model gpt-oss:20b --context 32768 --lock-signup
+```
+
+If the installed Open WebUI version does not support provisioning or you prefer manual configuration, restrict signup and add a Streamable HTTP MCP external-tool connection in the administrator settings (menu names can vary by version):
 
 - URL: `http://finance-analytics:8000/mcp`
 - Name: `Financial Analytics`
+- Connection ID: `finance-analytics`
 - Authentication: none, **internal Docker network only**
 
-Create a model preset based on your chosen local tool-calling model. Use [the supplied strict system prompt](prompts/financial-analyst-strict.md), enable native function calling and this MCP connection, and disable unrelated tools/web search/remote providers. Start a new chat. For GPT-OSS 20B, a 32K context, medium reasoning effort and ~4K output allowance are an initial benchmark configuration, not a guarantee of accuracy. Adjust for available memory and model support.
+Create a model preset based on your chosen local tool-calling model. Use [the supplied strict system prompt](prompts/financial-analyst-strict.md), enable native function calling and this MCP connection, and disable unrelated tools/web search/remote providers. Set `num_ctx` in the preset (at least 16384; start at 32768 if memory allows). Start a new chat. For GPT-OSS 20B, a 32K context, medium reasoning effort and ~4K output allowance are an initial benchmark configuration, not a guarantee of accuracy. Adjust for available memory and model support.
 
 Try:
 
@@ -140,10 +167,10 @@ docker compose exec -T finance-analytics python report.py > local/reports/monthl
 
 ## Project status
 
-- Financial Analytics: **v0.4** (20 tools)
+- Financial Analytics: **v0.4.1** (20 tools)
 - Receipt Sorter: **v0.5.1** (focused transcription fallback)
 - Mobile Scanner: **v0.3.1** (continuous photo collection)
-- Combined release: **v0.1.0-beta.2**, candidate for public testing
+- Combined release: **v0.1.0-beta.3**, candidate for public testing
 
 The receipt importer is EUR-only. Budget recommendations currently use EUR and the categories Needs, Wants and Irregular Purchases. Product history is an approved receipt snapshot, not a live mirror of edited or refunded transactions. Receipt coverage verification, deterministic cross-photo row reconstruction and real-time on-device OCR are not complete. The model may make mistakes even with verified tool results; manually verify important decisions. Read [limitations](docs/SECURITY.md) and the [changelog](CHANGELOG.md).
 
