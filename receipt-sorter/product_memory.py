@@ -1,6 +1,6 @@
 """Local, explicitly verified, merchant-scoped receipt product mappings."""
 import unicodedata
-from core import ReceiptError, money
+from core import ReceiptError, money, normalize
 
 
 def key(value):
@@ -9,6 +9,7 @@ def key(value):
 
 
 def init(con):
+    con.create_function('receipt_key',1,normalize,deterministic=True)
     con.execute('''CREATE TABLE IF NOT EXISTS product_memory (
         merchant_key TEXT NOT NULL, raw_key TEXT NOT NULL,
         merchant TEXT NOT NULL, raw_label TEXT NOT NULL,
@@ -38,13 +39,13 @@ def save(con, entries):
 
 def lookup(con, extracted, cat):
     """Apply local mappings to review suggestions only. Never change amounts."""
-    merchant = key(extracted.get('merchant'))
+    merchant = normalize(extracted.get('merchant'))
     if not merchant:
         return extracted
     categories = {str(c['id']): c['name'] for c in cat['categories']}
     remembered = False
     for item in extracted.get('items', [])[:150]:
-        raw = key(item.get('raw_description'))
+        raw = normalize(item.get('raw_description'))
         if not raw:
             continue
         try:
@@ -52,9 +53,15 @@ def lookup(con, extracted, cat):
                 continue
         except ReceiptError:
             continue
-        row = con.execute('SELECT product_name,category_id FROM product_memory WHERE merchant_key=? AND raw_key=?', (merchant,raw)).fetchone()
-        if row is None:
+        rows = con.execute('SELECT DISTINCT product_name,category_id FROM product_memory WHERE receipt_key(merchant_key)=? AND receipt_key(raw_key)=?', (merchant,raw)).fetchall()
+        if not rows:
             continue
+        if len(rows)>1:
+            item.update(remembered=False,category='',name_status='uncertain',
+                        memory_warning='Conflicting accent/case variants in the product dictionary; verify and correct them manually.')
+            remembered=True
+            continue
+        row=rows[0]
         item['description'] = row[0]
         item['category'] = categories.get(row[1], '')
         item['remembered'] = True

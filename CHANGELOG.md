@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.0-beta.4 — receipt reliability and private search
+
+- Receipt Sorter v0.5.2: return explicit Firefly client rejections to review; keep ambiguous outcomes, malformed success responses and server failures blocked. Add explicit manual recovery for unconfirmed transaction writes, without creating any transaction or bypassing duplicate checks.
+- Persist submitted review edits (including optional item metadata and notes) locally after validation/import failure. Original extraction remains untouched; original-receipt and duplicate confirmations must be repeated. Restore skipped receipts, with confirmation before skipping.
+- Move blocking receipt and dictionary state mutations off the HTTP event loop. Keep serialized import and approval guards to prevent duplicate writes.
+- Compare Greek/Unicode merchant and product labels without case or accent differences. Preserve historical spelling, mappings and amounts; conflicting verified mappings are not merged. Existing SQLite databases require only additive draft/skip-state fields, not destructive key migration.
+- Financial Analytics v0.4.2: literal partial product-name search, normalized merchant filtering and price grouping; suppress HTTP client INFO logs containing private search terms. MCP remains read-only with 20 tools.
+- Keep the receipt vision model resident briefly for focused retries/batches (configurable via `RECEIPT_KEEP_ALIVE`); document budget planning settings with unset defaults. Add local health checks for receipt sorter and purchase gateway.
+- Validate AMD configurations in CI with distinct render/video GIDs and support hosts with one shared device group via a separate overlay. Improve receipt template readability and add regression coverage. Android scanner and receiptpack format unchanged.
+
 ## 0.1.0-beta.3 — guided installation and MCP trust metadata
 
 - Adds resumable guided Linux/WSL setup, optional independent Firefly III ledger, securely generated APP_KEY/DB/cron credentials, and token/API readiness checks. Existing Firefly installations and runtime data are preserved.

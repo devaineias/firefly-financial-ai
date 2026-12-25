@@ -39,7 +39,7 @@ services:
       - ./deploy/analytics-nginx.conf.template:/etc/nginx/templates/default.conf.template:ro
     networks: [analytics_private, firefly]
   finance-analytics:
-    image: firefly-financial-ai/analytics:0.4.1-beta
+    image: firefly-financial-ai/analytics:0.4.2-beta
     build: ./analytics-mcp
     restart: unless-stopped
     env_file: ./local/analytics.env
@@ -58,7 +58,7 @@ services:
     pids_limit: 64
     depends_on: [firefly-proxy, purchase-history]
   purchase-history:
-    image: firefly-financial-ai/analytics:0.4.1-beta
+    image: firefly-financial-ai/analytics:0.4.2-beta
     build: ./analytics-mcp
     command: [python, purchase_gateway.py]
     restart: unless-stopped
@@ -69,6 +69,12 @@ services:
     volumes:
       - ./local/state:/receipt-state:ro
     networks: [purchase_private]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=3).close()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
     read_only: true
     tmpfs: ["/tmp:rw,noexec,nosuid,size=32m"]
     cap_drop: [ALL]
@@ -87,6 +93,7 @@ services:
       RECEIPT_STATE: /data
       RECEIPT_INBOX: /inbox
       RECEIPT_RETRY_INCOMPLETE: ${RECEIPT_RETRY_INCOMPLETE:-1}
+      RECEIPT_KEEP_ALIVE: ${RECEIPT_KEEP_ALIVE:-2m}
     user: '${RECEIPT_UID:?Set RECEIPT_UID}:${RECEIPT_GID:?Set RECEIPT_GID}'
     ports:
       - '127.0.0.1:3080:8080'
@@ -95,6 +102,12 @@ services:
       - ./local/state:/data
       - ./local/config:/config:ro
     networks: [receipt_private, receipt_ingress]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8080/health', headers={'Host':'127.0.0.1:3080'}), timeout=3).close()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
     read_only: true
     tmpfs: ["/tmp:rw,noexec,nosuid,size=256m"]
     cap_drop: [ALL]

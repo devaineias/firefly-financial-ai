@@ -1,5 +1,9 @@
 {
   "target_savings_rate_pct": 20,
+  "budget_planning": {
+    "monthly_funding_eur": null,
+    "irregular_reserve_eur": null
+  },
   "categories": {
     "essential": [
       "Groceries",

@@ -32,8 +32,14 @@ class LongScans(unittest.TestCase):
         with patch.object(core,'receipt_ocr',return_value=('','',False,set())),patch.object(core.requests,'post',return_value=response) as post:
             result,_=core.extract(j,{'categories':[]})
         payload=post.call_args.kwargs['json'];self.assertEqual(post.call_count,1)
-        self.assertEqual(len(payload['messages'][1]['images']),3);self.assertEqual(payload['keep_alive'],0)
+        self.assertEqual(len(payload['messages'][1]['images']),3);self.assertEqual(payload['keep_alive'],0 if core.os.getenv('RECEIPT_KEEP_ALIVE')=='0' else core.os.getenv('RECEIPT_KEEP_ALIVE','2m'))
         self.assertIn('ONE receipt',payload['messages'][0]['content']);self.assertTrue(any('Long receipt' in x for x in result['uncertainties']))
+    def test_immediate_model_unload_override(self):
+        response=Mock();response.json.return_value={'message':{'content':json.dumps({'payment':'cash','items':[]})}}
+        with patch.dict(core.os.environ,{'RECEIPT_KEEP_ALIVE':'0'}),patch.object(core,'receipt_ocr',return_value=('','',False,set())),patch.object(core.requests,'post',return_value=response) as post:
+            core.extract(picture(800,1000),{'categories':[]})
+        self.assertEqual(post.call_args.kwargs['json']['keep_alive'],0)
+
     def test_no_blank_seam_warns(self):
         im=Image.new('RGB',(400,4000),'white');d=ImageDraw.Draw(im);d.rectangle((75,0,180,3999),fill='black');b=io.BytesIO();im.save(b,'JPEG')
         self.assertTrue(core.vision_images(b.getvalue())[1])

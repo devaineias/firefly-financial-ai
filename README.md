@@ -2,7 +2,7 @@
 
 **Local AI-assisted financial analysis and receipt processing for Firefly III.**
 
-[![Release](https://img.shields.io/badge/release-0.1.0--beta.3-orange)](CHANGELOG.md) [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
+[![Release](https://img.shields.io/badge/release-0.1.0--beta.4-orange)](CHANGELOG.md) [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 
 Firefly Financial AI combines a read-only financial analytics server, a receipt importer and an optional Android scanner. It is an independent community project, not an official Firefly III, Ollama or Open WebUI product.
 
@@ -137,6 +137,12 @@ Try:
 
 Open <http://localhost:3080>. Upload a JPEG/PNG/WebP or copy a photo or `.receiptpack` to `local/inbox/`. The worker periodically scans the inbox. Use the review page to verify all products, amounts, discounts, date, currency, category and payment account, then approve. Configure card/account mappings and verified product mappings in the corresponding pages. A reconciled, newly approved withdrawal contributes structured purchase history; attachment-only or unreconciled imports do not backfill it.
 
+If approval fails, the submitted corrections are kept in private local state (not continuously autosaved while typing). After a definite Firefly rejection, correct the error and review again. After an ambiguous write failure, search Firefly for the displayed receipt SHA256, date, total and merchant. Only use **Return to review** if you have positively established that no transaction was created. If Firefly already records the transaction, do not reimport; use the existing Firefly record. An uncertain attachment is separate from transaction recovery. Skipped receipts can be restored from their review page.
+
+Merchant and printed-label matches now ignore case and accents without removing pack sizes or punctuation. Existing conflicting dictionary rows remain intact and require manual correction. The purchase-history MCP tool also accepts a literal partial product name (e.g. `milk` matches `Milk 1L`). Review variants individually; a text match is not a barcode identity.
+
+Set `RECEIPT_KEEP_ALIVE=2m` in `.env` (the default) to retain the vision model briefly between extraction and retry/batch calls. Use `0` for immediate unloading if VRAM is constrained. The container still permits only one loaded model at once.
+
 The sorter is deliberately not exposed to the LAN. For remote personal use, prefer an SSH local port tunnel rather than opening the unauthenticated review endpoint. See the [receipt guide](docs/RECEIPTS.md).
 
 ### 5. Optional mobile scanner
@@ -167,10 +173,10 @@ docker compose exec -T finance-analytics python report.py > local/reports/monthl
 
 ## Project status
 
-- Financial Analytics: **v0.4.1** (20 tools)
-- Receipt Sorter: **v0.5.1** (focused transcription fallback)
+- Financial Analytics: **v0.4.2** (20 tools)
+- Receipt Sorter: **v0.5.2** (review recovery and focused transcription)
 - Mobile Scanner: **v0.3.1** (continuous photo collection)
-- Combined release: **v0.1.0-beta.3**, candidate for public testing
+- Combined release: **v0.1.0-beta.4**, candidate for public testing
 
 The receipt importer is EUR-only. Budget recommendations currently use EUR and the categories Needs, Wants and Irregular Purchases. Product history is an approved receipt snapshot, not a live mirror of edited or refunded transactions. Receipt coverage verification, deterministic cross-photo row reconstruction and real-time on-device OCR are not complete. The model may make mistakes even with verified tool results; manually verify important decisions. Read [limitations](docs/SECURITY.md) and the [changelog](CHANGELOG.md).
 

@@ -1,5 +1,9 @@
 # Migration
 
+## From public beta.3 to beta.4
+
+See [upgrade instructions](INSTALLATION.md#existing-beta3-installations). Stop the receipt sorter before backing up `local/state` (database and archive together). The database migration only adds two fields to receipts. Greek matching operates on existing display text/keys and does not rewrite product dictionaries or purchase history. If reverting code, newer drafts and skip metadata will be ignored by beta.3. Never restore an old database merely to undo software changes: a newer Firefly withdrawal may already exist. Reconfirm duplicate checks manually before any recovered import.
+
 ## From public beta.2 to beta.3
 
 See [beta.2 upgrade instructions](INSTALLATION.md#existing-beta2-installations). Keep the same deployment directory, Compose project name, local config and named volumes. Do not initialize a new Firefly ledger to upgrade. The Android package and receipt schema are unchanged.

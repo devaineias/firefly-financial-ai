@@ -1,7 +1,7 @@
 """Verified purchase rows and barcode mappings; no changes to ledger amounts."""
 import re
 from decimal import Decimal, ROUND_HALF_UP
-from core import ReceiptError, money, price_factor, validated_date
+from core import ReceiptError, money, price_factor, validated_date, normalize
 from product_memory import key
 
 
@@ -41,6 +41,7 @@ def annotate(extracted, ocr):
 
 
 def init(con):
+    con.create_function('receipt_key',1,normalize,deterministic=True)
     con.execute('''CREATE TABLE IF NOT EXISTS barcode_memory (
         scope TEXT NOT NULL, barcode TEXT NOT NULL, merchant TEXT NOT NULL,
         product_name TEXT NOT NULL, category_id TEXT NOT NULL,
@@ -68,8 +69,8 @@ def mapping(merchant, code, name, category_id, cat, share=False):
 
 
 def save_mapping(con, entry, *, replace=False):
-    old=con.execute('SELECT product_name,category_id FROM barcode_memory WHERE scope=? AND barcode=?',entry[:2]).fetchone()
-    if old and tuple(old)!=entry[3:] and not replace:
+    old=con.execute('SELECT product_name,category_id FROM barcode_memory WHERE receipt_key(scope)=? AND barcode=?',(normalize(entry[0]),entry[1])).fetchall()
+    if any(tuple(row)!=entry[3:] for row in old) and not replace:
         raise ReceiptError('Conflicting remembered barcode. Update or delete its mapping on the Product dictionary page first.')
     con.execute('''INSERT INTO barcode_memory(scope,barcode,merchant,product_name,category_id)
         VALUES(?,?,?,?,?) ON CONFLICT(scope,barcode) DO UPDATE SET
@@ -77,16 +78,17 @@ def save_mapping(con, entry, *, replace=False):
 
 
 def lookup(con, extracted, cat):
-    merchant=key(extracted.get('merchant'))
+    merchant=normalize(extracted.get('merchant'))
     categories={str(c['id']):c['name'] for c in cat['categories']}
     changed=False
     for item in extracted.get('items',[])[:150]:
         code=item.get('barcode')
+        if item.get('memory_warning'): continue
         if not merchant or not valid_ean(code) or item.get('barcode_evidence')!='ocr': continue
         try:
             if money(item.get('amount'))<=0: continue
         except ReceiptError: continue
-        rows=con.execute('SELECT product_name,category_id FROM barcode_memory WHERE barcode=? AND scope IN (?,?)',(code,merchant,'*' if global_eligible(code) else merchant)).fetchall()
+        rows=con.execute('SELECT product_name,category_id FROM barcode_memory WHERE barcode=? AND receipt_key(scope) IN (?,?)',(code,merchant,'*' if global_eligible(code) else merchant)).fetchall()
         if not rows: continue
         identities={tuple(r) for r in rows}
         if len(identities)!=1:
@@ -153,8 +155,8 @@ def learn_entries(con, form, reviewed, cat):
         if str(row['row_index']) not in selected or not row.get('barcode'): continue
         entry=mapping(form.get('merchant'),row['barcode'],row['description'],row['category'],cat,share and global_eligible(row['barcode']))
         if entry[:2] in entries and entries[entry[:2]]!=entry: raise ReceiptError('Conflicting barcode mappings in this receipt.')
-        old=con.execute('SELECT product_name,category_id FROM barcode_memory WHERE scope=? AND barcode=?',entry[:2]).fetchone()
-        if old and tuple(old)!=entry[3:]: raise ReceiptError('Conflicting remembered barcode. Edit it on the Product dictionary page first.')
+        old=con.execute('SELECT product_name,category_id FROM barcode_memory WHERE receipt_key(scope)=? AND barcode=?',(normalize(entry[0]),entry[1])).fetchall()
+        if any(tuple(row)!=entry[3:] for row in old): raise ReceiptError('Conflicting remembered barcode. Edit it on the Product dictionary page first.')
         entries[entry[:2]]=entry
     return list(entries.values())
 
@@ -176,7 +178,7 @@ def query(con, barcode='', merchant='', start='', end='', page=1, limit=100):
         if value and str(validated_date(value))!=value: raise ReceiptError('Use YYYY-MM-DD dates.')
     if start and end and start>end: raise ReceiptError('Start date must precede end date.')
     where=[]; args=[]
-    for value,clause in [(barcode,'barcode=?'),(merchant,'merchant=?'),(start,'purchase_date>=?'),(end,'purchase_date<=?')]:
+    for value,clause in [(barcode,'barcode=?'),(normalize(merchant),'receipt_key(merchant)=?'),(start,'purchase_date>=?'),(end,'purchase_date<=?')]:
         if value: where.append(clause); args.append(value)
     sql=' FROM purchase_history'+(' WHERE '+' AND '.join(where) if where else '')
     count,net,discount,known=con.execute('SELECT COUNT(*),COALESCE(SUM(net_cents),0),COALESCE(SUM(discount_cents),0),COUNT(discount_cents)'+sql,args).fetchone()
@@ -193,7 +195,7 @@ def query(con, barcode='', merchant='', start='', end='', page=1, limit=100):
         for store,unit,price,day in con.execute('SELECT merchant,quantity_unit,unit_price,purchase_date'+sql+' ORDER BY purchase_date,receipt_id,row_index',args):
             if not unit or not price: continue
             val=Decimal(price)
-            group=price_groups.setdefault((store,unit),{'merchant':store,'unit':unit,'count':0,'min':val,'max':val})
-            group.update(count=group['count']+1,min=min(group['min'],val),max=max(group['max'],val),latest=val,latest_date=day)
+            group=price_groups.setdefault((normalize(store),unit),{'merchant':store,'unit':unit,'count':0,'min':val,'max':val})
+            group.update(merchant=store,count=group['count']+1,min=min(group['min'],val),max=max(group['max'],val),latest=val,latest_date=day)
     price_stats=[{k:format(v,'f') if isinstance(v,Decimal) else v for k,v in g.items()} for g in price_groups.values()]
     return {'rows':rows,'count':count,'page':page,'page_size':limit,'net_total':format(Decimal(net)/100,'.2f'),'known_linked_discounts':format(Decimal(discount)/100,'.2f'),'rows_with_known_discount':known,'unit_price_comparison':price_stats,'price_comparison_omitted_large_range':prices_truncated}

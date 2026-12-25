@@ -32,6 +32,7 @@ jobs:
       - run: docker compose config --quiet
       - run: docker compose -f compose.yaml -f compose.gpu.yaml config --quiet
       - run: AMD_RENDER_GID=1000 AMD_VIDEO_GID=1001 docker compose -f compose.yaml -f compose.amd.yaml config --quiet
+      - run: AMD_RENDER_GID=1000 AMD_VIDEO_GID=1000 docker compose -f compose.yaml -f compose.amd-single-group.yaml config --quiet
       - run: docker compose -f compose.yaml -f compose.windows.yaml config --quiet
       - run: |
           python -c 'from pathlib import Path; import runpy; runpy.run_path("scripts/install.py")["create_ledger"](Path("local/firefly"), "UTC")'

@@ -1,6 +1,6 @@
 # Guided installation and hardware profiles
 
-Beta.3 supports a guided local deployment on Linux and WSL2. It installs containers, not host drivers, WSL or Docker. The Windows and AMD profiles are candidates for hardware integration testing. Use Docker Compose **2.24.4 or newer** (the Windows overlay uses `!override`), Python 3.10+ and a regular non-root user with Docker access. Install the time zone database (`tzdata`) if missing.
+Beta.4 supports a guided local deployment on Linux and WSL2. It installs containers, not host drivers, WSL or Docker. The Windows and AMD profiles are candidates for hardware integration testing. Use Docker Compose **2.24.4 or newer** (the Windows overlay uses `!override`), Python 3.10+ and a regular non-root user with Docker access. Install the time zone database (`tzdata`) if missing.
 
 ## Windows 11 (AMD or NVIDIA)
 
@@ -48,7 +48,7 @@ docker compose -f compose.yaml -f compose.windows.yaml ps
 docker compose -f compose.yaml -f compose.windows.yaml logs --tail=80 finance-analytics
 ```
 
-For manual Linux ROCm setup, set `AMD_RENDER_GID` and `AMD_VIDEO_GID` in `.env` to the numeric group IDs of the appropriate `/dev/dri/renderD*` and `/dev/dri/card*` devices, and run with `-f compose.yaml -f compose.amd.yaml`. `OLLAMA_ROCM_IMAGE` can be set to a compatible ROCm-tagged image. On systems with multiple GPUs verify the selected devices/permissions. No chmod to world-writable device nodes is needed.
+For manual Linux ROCm setup, set `AMD_RENDER_GID` and `AMD_VIDEO_GID` in `.env` to the numeric group IDs of the appropriate `/dev/dri/renderD*` and `/dev/dri/card*` devices, and run with `-f compose.yaml -f compose.amd.yaml`. If both GIDs are the same, use `-f compose.yaml -f compose.amd-single-group.yaml` **instead** (never both AMD overlays). The guided installer selects this automatically. Do not invent a second group ID. `OLLAMA_ROCM_IMAGE` can be set to a compatible ROCm-tagged image. On systems with multiple GPUs verify the selected devices/permissions. No chmod to world-writable device nodes is needed.
 
 ## Fresh ledger vs existing ledger
 
@@ -62,6 +62,29 @@ For manual Linux ROCm setup, set `AMD_RENDER_GID` and `AMD_VIDEO_GID` in `.env` 
 - Create your first local Open WebUI admin account at `localhost:3000`. Enter that login in the provisioning prompt; credentials travel only over host loopback and are not written to disk by the script. It verifies MCP, creates the private preset and disables signup if requested. No automatic creation of an admin password, disabling authentication or PAT scope escalation.
 - Review `local/config/financial-config.json` and change category names/optional targets for your ledger. Confirm actual balances and one known transaction, then test a single receipt at `localhost:3080`.
 - `--skip-models` skips pulling, not the requirement for models to exist when provisioning. `--skip-webui` skips assistant provisioning. To resume, rerun with the same options or use `scripts/configure-webui.py` separately. Password/MFA/SSO configurations unsupported by the provisioning script can use manual setup in the README. If Windows can access the published localhost ports but Ubuntu cannot, use [WSL mirrored networking](https://learn.microsoft.com/windows/wsl/networking#mirrored-mode-networking) on supported Windows versions or finish the WebUI configuration manually from Windows; do not broaden service bindings just to make setup work.
+
+## Existing beta.3 installations
+
+Back up `local/` while the receipt sorter is stopped; keep Firefly, WebUI and Ollama data, the existing Compose project name and tokens. Update the source and run the same Compose command used for your current hardware profile with `up -d --build`. Use the single-group AMD overlay if your actual GIDs coincide. There is no need to re-run the installer, regenerate tokens or rebuild the APK. The receipt sorter adds the draft/skip fields on startup, preserving old rows and archive paths. If you have an older unconfirmed receipt, inspect Firefly before unblocking it.
+
+The managed prompt has a small update for partial product search. The tool works even with the older prompt; if you want to refresh the managed preset explicitly, run `python3 scripts/configure-webui.py --model YOUR_CURRENT_MODEL --context YOUR_CURRENT_CONTEXT --refresh-preset` with your actual values, then start a new chat. Custom prompts need not be replaced.
+
+### Budget planning settings
+
+In your existing private `local/config/financial-config.json`, optionally add this top-level object:
+
+```json
+"budget_planning": {
+  "monthly_funding_eur": null,
+  "irregular_reserve_eur": null
+}
+```
+
+Replace null with your own positive monthly funding and nonnegative irregular reserve assumptions (decimal strings such as `"123.45"`), or leave them unset to supply explicit values in a budget tool call. Explicit arguments take precedence. No personal funding or reserve is preconfigured. Keep the rest of the JSON valid and preserve existing settings. The existing `target_savings_rate_pct` determines the default target.
+
+### Deployment reproducibility
+
+The upstream image references are intentionally configurable via `.env`; the defaults still use moving tags. Set tested immutable image tags/digests for your hardware and the compatible Firefly/Open WebUI versions before production use. Record the resolved images with `docker compose config --images` and the installed dependency versions from your tested containers with `python -m pip freeze`. Do not assume a lock made on another machine matches your architecture. A fully pinned, tested multi-platform dependency/image matrix and a disposable real Firefly integration suite remain follow-up work.
 
 ## Existing beta.2 installations
 

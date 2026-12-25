@@ -1,4 +1,4 @@
-import base64, csv, hashlib, io, json, math, os, re, subprocess, tempfile
+import base64, csv, hashlib, io, json, math, os, re, subprocess, tempfile, unicodedata
 from collections import defaultdict
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
@@ -15,6 +15,21 @@ CONFIG = Path(os.getenv('RECEIPT_CONFIG', '/config/financial-config.json'))
 
 class ReceiptError(ValueError): pass
 
+
+class FireflyHTTPError(ReceiptError):
+    # Only explicit client-side rejection codes known not to confirm a write.
+    # Conflicts, rate limits, redirects and all server failures remain uncertain.
+    REJECTED = {400, 401, 403, 404, 405, 413, 415, 422}
+
+    def __init__(self, method, path, status):
+        self.status = status
+        super().__init__(f'Firefly {method} {path}: HTTP {status}. Check configuration and Firefly logs.')
+
+    @property
+    def rejected(self):
+        return self.status in self.REJECTED
+
+
 def money(value):
     try:
         d = Decimal(str(value).strip().replace(',', '.'))
@@ -25,7 +40,17 @@ def money(value):
         raise ReceiptError('Use a valid amount with at most two decimal places.') from None
 
 def amount(value): return format(money(value), '.2f')
-def normalize(value): return ' '.join(str(value).casefold().split())
+def normalize(value):
+    """Accent/case-insensitive comparison; preserve punctuation, digits and spaces."""
+    folded = unicodedata.normalize('NFD', str(value or '').casefold())
+    return ' '.join(''.join(c for c in folded if not unicodedata.combining(c)).split())
+
+
+def unique_named(items, name):
+    """An ambiguous normalized catalog name must be selected manually."""
+    matches = [item for item in items if normalize(item['name']) == normalize(name)]
+    return matches[0] if len(matches) == 1 else None
+
 
 def api(method, path, **kwargs):
     token = os.environ.get('FIREFLY_PAT', '')
@@ -35,7 +60,7 @@ def api(method, path, **kwargs):
     r = requests.request(method, FIREFLY+'/'+path, headers=headers, timeout=(10,90), allow_redirects=False, **kwargs)
     if not 200 <= r.status_code < 300:
         # Do not expose credentials or response bodies in logs.
-        raise ReceiptError(f'Firefly {method} {path}: HTTP {r.status_code}. Check configuration and Firefly logs.')
+        raise FireflyHTTPError(method, path, r.status_code)
     return r.json() if r.content and 'json' in r.headers.get('Content-Type','').lower() else None
 
 def pages(path, **params):
@@ -62,7 +87,7 @@ def budget_for(name, cat):
     mapping={'essential':'Needs','discretionary':'Wants','one_time':'Irregular Purchases'}
     for k,v in mapping.items():
         if normalize(name) in {normalize(x) for x in config.get('categories',{}).get(k,[])}:
-            return next((b['id'] for b in cat['budgets'] if normalize(b['name'])==normalize(v)), '')
+            return (unique_named(cat['budgets'],v) or {}).get('id','')
     return ''
 
 MAX_SCAN_HEIGHT = 14000
@@ -568,7 +593,8 @@ def extract(jpeg, cat, frames=None):
                      'Identify the receipt total and payment section once. If overlap, missing rows, quantity or coverage is ambiguous, '
                      'report it in uncertainties rather than guessing; do not invent balancing rows. Manual review is mandatory.')
     from receipt_verification import audit, apply as apply_verification
-    request={'model':MODEL,'keep_alive':0,'stream':False,'think':False,'format':SCHEMA,'options':{'temperature':0,'num_ctx':32768 if len(tiles)>1 else 16384,'num_predict':8192 if len(tiles)>1 else 4096},'messages':[{'role':'system','content':instruction+tile_note},{'role':'user','content':'Receipt OCR (may contain errors):\n'+ocr,'images':[base64.b64encode(tile).decode() for tile in tiles]}]}
+    keep_alive=os.getenv('RECEIPT_KEEP_ALIVE','2m')
+    request={'model':MODEL,'keep_alive':0 if keep_alive=='0' else keep_alive,'stream':False,'think':False,'format':SCHEMA,'options':{'temperature':0,'num_ctx':32768 if len(tiles)>1 else 16384,'num_predict':8192 if len(tiles)>1 else 4096},'messages':[{'role':'system','content':instruction+tile_note},{'role':'user','content':'Receipt OCR (may contain errors):\n'+ocr,'images':[base64.b64encode(tile).decode() for tile in tiles]}]}
     def call_model():
         r=requests.post(OLLAMA+'/api/chat',json=request,timeout=(10,600),allow_redirects=False)
         r.raise_for_status(); result=r.json()

@@ -87,8 +87,11 @@ def create_ledger(directory, timezone):
     return True
 
 
-def compose_command(backend):
+def compose_command(backend, settings=None):
     overlays={'cpu':None,'nvidia':'compose.gpu.yaml','amd':'compose.amd.yaml','windows':'compose.windows.yaml'}
+    settings=settings or {}
+    if backend=='amd' and settings.get('AMD_RENDER_GID') and settings.get('AMD_RENDER_GID')==settings.get('AMD_VIDEO_GID'):
+        overlays['amd']='compose.amd-single-group.yaml'
     command=['docker','compose','-f','compose.yaml']
     if overlays[backend]: command += ['-f',overlays[backend]]
     return command
@@ -227,7 +230,7 @@ def main():
         update_env(ENV,updates)
         print('Use your existing Firefly account to create two separate personal access tokens.')
     token(ROOT/'local/analytics.env','Analytics'); token(ROOT/'local/receipt.env','Receipt importer')
-    command=compose_command(backend)
+    command=compose_command(backend,updates)
     if not read_env(ROOT/'local/webui.env').get('WEBUI_SECRET_KEY'):
         raise ValueError('WEBUI_SECRET_KEY is missing/empty; investigate existing configuration before starting.')
     print('Backend:',backend,'; analyst:',model,'; context:',ctx,'; receipt model:',receipt)

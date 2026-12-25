@@ -63,6 +63,12 @@ class InstallerTests(unittest.TestCase):
         self.assertTrue(install.compose_command('windows')[-1].endswith('compose.windows.yaml'))
         self.assertTrue(install.compose_command('amd')[-1].endswith('compose.amd.yaml'))
 
+    def test_equal_amd_device_groups_use_single_group_overlay(self):
+        same={'AMD_RENDER_GID':'1000','AMD_VIDEO_GID':'1000'}
+        distinct={'AMD_RENDER_GID':'1000','AMD_VIDEO_GID':'1001'}
+        self.assertEqual(install.compose_command('amd',same)[-1],'compose.amd-single-group.yaml')
+        self.assertEqual(install.compose_command('amd',distinct)[-1],'compose.amd.yaml')
+
 class WebUITests(unittest.TestCase):
     def test_create_preserve_default_and_connections(self):
         api=MockAPI();api.default='another-model';old={'url':'http://example.invalid','info':{'id':'other'}};api.connections=[old]

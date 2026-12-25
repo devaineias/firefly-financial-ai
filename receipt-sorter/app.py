@@ -20,6 +20,7 @@ HOSTS={'localhost:3080','127.0.0.1:3080','localhost','127.0.0.1'}
 @contextmanager
 def db():
     con=sqlite3.connect(DB,timeout=30); con.row_factory=sqlite3.Row
+    con.create_function('receipt_key',1,normalize,deterministic=True)
     try:
         yield con; con.commit()
     finally: con.close()
@@ -28,6 +29,11 @@ def init():
     STATE.mkdir(parents=True,exist_ok=True); ARCH.mkdir(exist_ok=True)
     with db() as c:
         c.execute('''CREATE TABLE IF NOT EXISTS receipts (id INTEGER PRIMARY KEY, digest TEXT UNIQUE NOT NULL, filename TEXT NOT NULL, status TEXT NOT NULL, extracted TEXT NOT NULL DEFAULT '{}', ocr TEXT NOT NULL DEFAULT '', error TEXT NOT NULL DEFAULT '', group_id TEXT, journal_id TEXT, attachment_id TEXT, created TEXT DEFAULT CURRENT_TIMESTAMP)''')
+        # Additive migration; preserve all existing extractions and import IDs.
+        columns = {row['name'] for row in c.execute('PRAGMA table_info(receipts)')}
+        for name in ('draft', 'skipped_from'):
+            if name not in columns:
+                c.execute(f"ALTER TABLE receipts ADD COLUMN {name} TEXT NOT NULL DEFAULT ''")
         memory.init(c)
         payments.init(c)
         history.init(c)
@@ -40,7 +46,7 @@ def get(rid):
     return dict(r)
 
 def update(rid,**kw):
-    if not set(kw)<= {'status','extracted','ocr','error','group_id','journal_id','attachment_id'}: raise ValueError('bad update')
+    if not set(kw)<= {'status','extracted','ocr','error','group_id','journal_id','attachment_id','draft','skipped_from'}: raise ValueError('bad update')
     with db() as c: c.execute('UPDATE receipts SET '+','.join(k+'=?' for k in kw)+' WHERE id=?',(*kw.values(),rid))
 
 def ingest(raw,filename):
@@ -130,6 +136,19 @@ async def form(request):
     if not secrets.compare_digest(str(f.get('csrf','')),CSRF): raise HTTPException(403,'Invalid form token; reload the page.')
     return f
 
+@app.get('/health')
+def health():
+    from fastapi.responses import JSONResponse
+    try:
+        # A liveness/readiness probe must not create or modify receipt state.
+        from contextlib import closing
+        with closing(sqlite3.connect(DB.resolve().as_uri()+'?mode=ro',uri=True,timeout=2)) as c:
+            c.execute('SELECT id FROM receipts LIMIT 1').fetchone()
+    except sqlite3.Error:
+        return JSONResponse({'status':'unavailable'},status_code=503)
+    return {'status':'ok'}
+
+
 @app.get('/')
 def home(request:Request):
     with db() as c: rows=[dict(r) for r in c.execute('SELECT id,filename,status,error,group_id,created FROM receipts ORDER BY id DESC')]
@@ -159,8 +178,10 @@ async def save_product(request:Request):
 @app.post('/products/delete')
 async def delete_product(request:Request):
     f=await form(request)
-    with LOCK,db() as c:
-        c.execute('DELETE FROM product_memory WHERE merchant_key=? AND raw_key=?',(memory.key(f.get('merchant')),memory.key(f.get('raw_label'))))
+    def run():
+        with LOCK,db() as c:
+            c.execute('DELETE FROM product_memory WHERE merchant_key=? AND raw_key=?',(memory.key(f.get('merchant')),memory.key(f.get('raw_label'))))
+    await asyncio.to_thread(run)
     return redirect('/products')
 
 @app.post('/products/barcode/save')
@@ -176,8 +197,10 @@ async def save_barcode(request:Request):
 @app.post('/products/barcode/delete')
 async def delete_barcode(request:Request):
     f=await form(request)
-    with LOCK,db() as c:
-        c.execute('DELETE FROM barcode_memory WHERE scope=? AND barcode=?',(f.get('scope'),f.get('barcode')))
+    def run():
+        with LOCK,db() as c:
+            c.execute('DELETE FROM barcode_memory WHERE scope=? AND barcode=?',(f.get('scope'),f.get('barcode')))
+    await asyncio.to_thread(run)
     return redirect('/products')
 
 @app.get('/history')
@@ -219,8 +242,10 @@ async def save_payment(request:Request):
 @app.post('/payments/delete')
 async def delete_payment(request:Request):
     f=await form(request)
-    try:
+    def run():
         with LOCK,db() as c: payments.forget(c,f.get('payment_key'),f.get('account_id'))
+    try:
+        await asyncio.to_thread(run)
     except (ReceiptError,sqlite3.Error) as e: raise HTTPException(400,str(e)[:300])
     return redirect('/payments')
 
@@ -249,17 +274,19 @@ def receipt_frame(rid:int,index:int):
 @app.get('/receipt/{rid}')
 def review(request:Request,rid:int):
     r=get(rid); x=json.loads(r['extracted']); cat=None; matches=[]; err=''
+    draft=json.loads(r['draft']) if r['draft'] and r['status'] in {'review','failed'} else None
     # Upgrade pending review suggestions without changing stored extraction or Firefly.
     if r['status']=='review': reconcile_printed_discounts(x)
     if r['status'] in {'review','failed'}:
         try: cat=catalog()
         except Exception as e: err=str(e)[:300]
-        if cat and x.get('date') and x.get('total'):
-            try: matches=candidates(x['date'],x['total'],x.get('currency') or 'EUR')
+        values=draft if draft is not None else x
+        if cat and values.get('date') and values.get('total'):
+            try: matches=candidates(values['date'],values['total'],values.get('currency') or 'EUR')
             except Exception as e: err=str(e)[:300]
     cat=cat or {'categories':[],'budgets':[],'assets':[],'merchants':[]}
     def suggest(name):
-        c=next((v for v in cat['categories'] if normalize(v['name'])==normalize(name)),None)
+        c=unique_named(cat['categories'],name)
         return {'category':c['id'] if c else '', 'budget':budget_for(c['name'],cat) if c else ''}
     if r['status'] in {'review','failed'} and cat['categories']:
         with db() as c:
@@ -271,7 +298,7 @@ def review(request:Request,rid:int):
         with db() as c: payment_suggestion=payments.suggest(c,x,cat)
     whole=suggest(x.get('category','')); lines=[]
     for i in x.get('items',[])[:150]: lines.append({**i,**suggest(i.get('category',''))})
-    merchant=next((v['id'] for v in cat['merchants'] if normalize(v['name'])==normalize(x.get('merchant',''))),'')
+    merchant=(unique_named(cat['merchants'],x.get('merchant','')) or {}).get('id','')
     fingerprint=[]
     if x.get('receipt_number') and x.get('date') and x.get('merchant'):
         with db() as c:
@@ -282,23 +309,74 @@ def review(request:Request,rid:int):
     price_summary=item_price_summary(lines,x.get('total'))
     item_note=receipt_item_notes(lines) if price_summary['matches'] else 'Item notes unavailable until net amounts reconcile.'
     frame_count=len(bundles.read_pack((ARCH/(r['digest']+'.original')).read_bytes())) if Path(r['filename']).suffix.lower()=='.receiptpack' else 0
-    return render(request,'review.html',frame_count=frame_count,r=r,x=x,cat=cat,whole=whole,lines=lines,merchant=merchant,matches=matches,err=err,fingerprint=fingerprint,item_note=item_note,suggested_description=suggested_description,payment_suggestion=payment_suggestion,price_summary=price_summary,extra_rows=extra_review_rows(json.loads(r['extracted'])))
+    # Overlay editable values only, retaining the original OCR and evidence.
+    n_extra=extra_review_rows(json.loads(r['extracted']))
+    if draft is not None:
+        for i in range(len(lines)+n_extra):
+            if i>=len(lines): lines.append({})
+            line=lines[i]
+            for field, attr in ROW_FIELDS.items():
+                values=draft.get(field,[])
+                if i<len(values): line[attr]=values[i]
+        n_extra=0
+    return render(request,'review.html',draft=draft,frame_count=frame_count,r=r,x=x,cat=cat,whole=whole,lines=lines,merchant=merchant,matches=matches,err=err,fingerprint=fingerprint,item_note=item_note,suggested_description=suggested_description,payment_suggestion=payment_suggestion,price_summary=price_summary,extra_rows=n_extra)
+
+def transition(rid, allowed, **changes):
+    with LOCK:
+        r=get(rid)
+        if r['status'] not in allowed:
+            raise HTTPException(409,'Receipt state changed; reload before taking action.')
+        update(rid,**changes)
+
 
 @app.post('/receipt/{rid}/retry')
 async def retry(request:Request,rid:int):
     await form(request)
-    with LOCK:
-        if get(rid)['status'] not in {'failed','review'}: raise HTTPException(409,'Cannot retry this receipt.')
-        update(rid,status='queued',error='')
+    await asyncio.to_thread(transition,rid,{'failed','review'},status='queued',error='',draft='')
     return redirect(f'/receipt/{rid}')
+
 
 @app.post('/receipt/{rid}/skip')
 async def skip(request:Request,rid:int):
-    await form(request)
-    with LOCK:
-        if get(rid)['status'] not in {'failed','review'}: raise HTTPException(409,'Cannot skip this receipt.')
-        update(rid,status='skipped')
+    f=await form(request)
+    if f.get('confirm_skip')!='yes': raise HTTPException(400,'Confirm you want to skip this receipt.')
+    def run():
+        with LOCK:
+            r=get(rid)
+            transition(rid,{'failed','review'},status='skipped',skipped_from=r['status'])
+    await asyncio.to_thread(run)
     return redirect()
+
+
+@app.post('/receipt/{rid}/restore')
+async def restore(request:Request,rid:int):
+    await form(request)
+    def run():
+        with LOCK:
+            r=get(rid)
+            previous=r['skipped_from']
+            # Old skipped records predate this column; extracted data remains intact.
+            if previous not in {'failed','review'}:
+                previous='review' if json.loads(r['extracted']) else 'failed'
+            transition(rid,{'skipped'},status=previous,skipped_from='')
+    await asyncio.to_thread(run)
+    return redirect(f'/receipt/{rid}')
+
+
+@app.post('/receipt/{rid}/recover')
+async def recover(request:Request,rid:int):
+    f=await form(request)
+    if f.get('confirmed_absent')!='yes':
+        raise HTTPException(400,'First check Firefly for the receipt SHA256 and all possible matching transactions.')
+    def run():
+        with LOCK:
+            r=get(rid)
+            if r['group_id'] or r['journal_id'] or r['attachment_id']:
+                raise HTTPException(409,'This receipt has a confirmed Firefly reference; do not reimport.')
+            transition(rid,{'uncertain'},status='review',error='Manually released after checking Firefly. Verify the corrected form and duplicate checks again.')
+    await asyncio.to_thread(run)
+    return redirect(f'/receipt/{rid}')
+
 
 def finish_attachment(rid):
     r=get(rid)
@@ -306,7 +384,11 @@ def finish_attachment(rid):
     if not r['attachment_id']:
         # Persist an uncertain state before creating attachment metadata; never auto-retry a POST.
         update(rid,status='attachment_uncertain')
-        aid=attach(r['journal_id'],'receipt-'+r['digest'][:16]+'.jpg')
+        try:
+            aid=attach(r['journal_id'],'receipt-'+r['digest'][:16]+'.jpg')
+        except FireflyHTTPError as e:
+            if e.rejected: update(rid,status='attachment_pending')
+            raise
         update(rid,attachment_id=aid,status='attachment_pending')
     r=get(rid)
     upload_attachment(r['attachment_id'],(ARCH/(r['digest']+'.jpg')).read_bytes())
@@ -357,10 +439,35 @@ def verified_note_items(rows, extracted, confirmed_metadata=False):
     return reviewed
 
 
+# Only known review fields are persisted. Never store CSRF tokens, credentials,
+# or positive confirmation of the original receipt/duplicate checks.
+DRAFT_FIELDS = ('merchant','destination','date','total','currency','source','category','budget',
+                'description','split','verified_product_metadata','share_barcodes',
+                'omit_unreconciled_items','note','existing','attach')
+ROW_FIELDS = {'line_desc':'description','line_amount':'amount','line_category':'category',
+              'line_budget':'budget','line_discount':'line_discount',
+              **{'line_'+k:k for k in history.META_FIELDS}}
+
+
+def save_draft(rid, f, extracted):
+    draft={k:str(f.get(k,'')) for k in DRAFT_FIELDS}
+    for k in (*ROW_FIELDS,'remember_row'):
+        draft[k]=[str(v) for v in (f.getlist(k) if hasattr(f,'getlist') else [])]
+    expected=len(extracted.get('items',[])[:150])+extra_review_rows(extracted)
+    if any(len(draft[k])>expected for k in (*ROW_FIELDS,'remember_row')):
+        raise ReceiptError('Too many submitted rows; reload the receipt.')
+    encoded=json.dumps(draft,ensure_ascii=False)
+    if len(encoded.encode('utf-8'))>1024*1024:
+        raise ReceiptError('Review draft too large.')
+    update(rid,draft=encoded)
+
+
 def approve(rid,f):
     with LOCK:
         r=get(rid)
         if r['status'] not in {'review','failed'}: raise ReceiptError('Receipt is not awaiting approval.')
+        extracted=json.loads(r['extracted'])
+        save_draft(rid,f,extracted)
         if f.get('verified')!='yes': raise ReceiptError('Confirm you checked the original receipt.')
         if Path(r['filename']).suffix.lower()=='.receiptpack' and f.get('verified_frames')!='yes': raise ReceiptError('Verify all overlapping photos and check for duplicated or missing rows before approval.')
         cat=catalog(); total=money(f['total']); day=validated_date(f['date']); currency=f.get('currency','')
@@ -375,11 +482,11 @@ def approve(rid,f):
             with db() as c:
                 if c.execute('SELECT id FROM receipts WHERE id!=? AND group_id=?',(rid,match['group'])).fetchone():
                     raise ReceiptError('Another receipt already references this transaction in the local queue. Inspect Firefly manually.')
-            update(rid,group_id=match['group'],journal_id=match['journal'],status='attachment_pending',error='')
+            update(rid,group_id=match['group'],journal_id=match['journal'],status='attachment_pending',error='',draft='')
             finish_attachment(rid); return
         if f.get('no_duplicate')!='yes': raise ReceiptError('Confirm you checked for existing transactions and duplicate scans.')
         if found and f.get('override_duplicate')!='yes': raise ReceiptError('Possible existing transaction found. Attach it or explicitly confirm this is a separate purchase.')
-        extracted=json.loads(r['extracted']); rows=review_rows(f,extracted)
+        rows=review_rows(f,extracted)
         entries=memory.approved_entries(f,extracted,cat,rows)
         split=f.get('split')=='yes'
         lines=[row for row in rows if str(row['amount']).strip() or str(row['description']).strip()] if split else [{'description':'Receipt','amount':f['total'],'category':f.get('category',''),'budget':f.get('budget','')}]
@@ -402,10 +509,20 @@ def approve(rid,f):
         body=payload(approved_form,cat,r['digest'],lines,reviewed_items=reviewed,extra_note=f.get('note',''))
         update(rid,status='importing',error='')
         try:
-            result=api('POST','transactions',json=body); g=result['data']; j=g['attributes']['transactions'][0]['transaction_journal_id']
+            result=api('POST','transactions',json=body)
+            g=result['data']; j=g['attributes']['transactions'][0]['transaction_journal_id']
+            if not all(str(value).isascii() and str(value).isdigit() and int(value)>0 for value in (g['id'],j)):
+                raise ReceiptError('Missing valid Firefly transaction IDs.')
+        except FireflyHTTPError as e:
+            if e.rejected:
+                update(rid,status='review',error=str(e)+' No transaction confirmed; correct the issue and review again.')
+            else:
+                update(rid,status='uncertain',error='Transaction POST not confirmed. '+str(e))
+            return
         except Exception as e:
-            update(rid,status='uncertain',error='Transaction POST not confirmed. Inspect Firefly before any manual retry. '+str(e)[:200]); return
-        update(rid,group_id=str(g['id']),journal_id=str(j),status='attachment_pending' if f.get('attach')=='yes' else 'imported')
+            update(rid,status='uncertain',error='Transaction POST not confirmed ('+type(e).__name__+'). Inspect Firefly before any manual retry.')
+            return
+        update(rid,group_id=str(g['id']),journal_id=str(j),status='attachment_pending' if f.get('attach')=='yes' else 'imported',draft='')
         if entries or reviewed:
             try:
                 with db() as c:
@@ -422,9 +539,14 @@ def approve(rid,f):
 @app.post('/receipt/{rid}/approve')
 async def approve_route(request:Request,rid:int):
     f=await form(request)
-    try: await asyncio.to_thread(approve,rid,f)
-    except Exception as e:
-        update(rid,error=str(e)[:300]); return redirect(f'/receipt/{rid}')
+    def run():
+        with LOCK:
+            if get(rid)['status'] not in {'review','failed'}:
+                raise HTTPException(409,'Receipt is not awaiting approval.')
+            try: approve(rid,f)
+            except Exception as e:
+                update(rid,error=str(e)[:300] if isinstance(e,ReceiptError) else 'Approval failed ('+type(e).__name__+'). Review the receipt state.')
+    await asyncio.to_thread(run)
     return redirect(f'/receipt/{rid}')
 
 @app.post('/receipt/{rid}/attachment')
@@ -432,8 +554,8 @@ async def retry_attachment(request:Request,rid:int):
     await form(request)
     def run():
         with LOCK:
-            if get(rid)['status']!='attachment_pending': raise ReceiptError('Attachment creation is uncertain or already completed. Inspect Firefly.')
-            finish_attachment(rid)
-    try: await asyncio.to_thread(run)
-    except Exception as e: update(rid,error=str(e)[:300])
+            if get(rid)['status']!='attachment_pending': raise HTTPException(409,'Attachment creation is uncertain or already completed. Inspect Firefly.')
+            try: finish_attachment(rid)
+            except Exception as e: update(rid,error=str(e)[:300] if isinstance(e,ReceiptError) else 'Attachment failed ('+type(e).__name__+'). Inspect Firefly.')
+    await asyncio.to_thread(run)
     return redirect(f'/receipt/{rid}')

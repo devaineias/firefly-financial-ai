@@ -1,4 +1,5 @@
 from datetime import timedelta
+import logging
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 from mcp.server.transport_security import TransportSecuritySettings
@@ -11,6 +12,10 @@ mcp = FastMCP('Financial Analytics', host='0.0.0.0', port=8000,
               stateless_http=True, json_response=True,
               transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=True,
                   allowed_hosts=['finance-analytics:8000','localhost:8000','127.0.0.1:8000'],allowed_origins=[]))
+
+# MCP enables INFO logging; prevent HTTP client URLs from exposing private filters.
+logging.getLogger('httpx').setLevel(logging.WARNING)
+logging.getLogger('httpcore').setLevel(logging.WARNING)
 
 # All handlers query a changing Firefly ledger or receipt gateway; none writes.
 # Idempotent means repeated calls have no additional side effects, not identical results.
@@ -146,7 +151,7 @@ def get_transactions(start: str,end: str,direction: str='all',category: str='',p
 
 @mcp.tool(annotations=READ_ONLY)
 def get_purchase_history(start: str,end: str,merchant: str='',barcode: str='',product: str='',page: int=1,limit: int=20) -> dict:
-    """Approved receipt snapshot rows and exact net and known discount totals across all matches. Exact optional filters (empty string means unused), date range at most 731 days, limit 1–50. Totals cover all matching rows. A successful count=0 is empty; do not retry narrower filters. Not live ledger or complete spending."""
+    """Approved receipt snapshot rows and exact net and known discount totals across all matches. Optional filters: exact merchant (ignoring accents/case), exact barcode, literal partial product name (ignoring accents/case); empty string means unused, date range at most 731 days, limit 1–50. Totals cover all matching rows. A successful count=0 is empty; do not retry narrower filters. Not live ledger or complete spending."""
     return p.history(start,end,merchant,barcode,product,page,limit)
 
 @mcp.tool(annotations=READ_ONLY)

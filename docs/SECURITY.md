@@ -19,7 +19,7 @@ The guided installer stores optional new ledger credentials under `local/firefly
 
 ## Data handling
 
-Keep `.env`, `local/`, all receipt images/packs, SQLite files, logs, exported reports, real financial config and any mobile signing keys out of Git. `.gitignore` is a guardrail, not an assurance; review the staged files, history and release artifacts. Use separate private tokens, revoke a leaked token, and back up your ledger/state privately. Treat OCR and model outputs as untrusted; receipt review, category validation, amount reconciliation, duplicate checks and import state tracking reduce risk but do not guarantee accuracy. Do not paste real data into public issues.
+Keep `.env`, `local/`, all receipt images/packs, SQLite files, logs, exported reports, real financial config and any mobile signing keys out of Git. `.gitignore` is a guardrail, not an assurance; review the staged files, history and release artifacts. Use separate private tokens, revoke a leaked token, and back up your ledger/state privately. Treat OCR and model outputs as untrusted; receipt review, category validation, amount reconciliation, duplicate checks and import state tracking reduce risk but do not guarantee accuracy. Do not paste real data into public issues. Submitted receipt corrections are retained in the private SQLite state until an import succeeds or extraction is explicitly rerun; they may contain sensitive purchase notes. Back up or sanitize the database accordingly. HTTP client INFO logs are suppressed in analytics to prevent query strings from disclosing product names; this is not a guarantee that every upstream service redacts logs.
 
 ## Known limitations
 

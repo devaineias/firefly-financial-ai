@@ -1,0 +1,10 @@
+# Native Linux ROCm for systems whose render and card device group IDs coincide.
+# Use INSTEAD OF compose.amd.yaml, not together with it.
+services:
+  ollama:
+    image: ${OLLAMA_ROCM_IMAGE:-ollama/ollama:rocm}
+    devices:
+      - /dev/kfd:/dev/kfd
+      - /dev/dri:/dev/dri
+    group_add:
+      - '${AMD_RENDER_GID:?Set AMD_RENDER_GID}'
